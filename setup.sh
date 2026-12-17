@@ -133,15 +133,41 @@ else
     echo "  -> tools 已存在, 跳過"
 fi
 
-# 3. 選用 security (GPG / SSH 簽章設定)
+# 3. 選用 security (自動偵測 templates/security-* 產生選單)
 if [[ ! -f "$SCRIPT_DIR/security" ]]; then
     echo ""
-    read -rp "  是否需要建立 security 設定檔 (用於 GPG/SSH Commit 簽章)? (y/N): " sec_ans
-    if [[ "$sec_ans" =~ ^[Yy]$ ]]; then
-        cp "$SCRIPT_DIR/templates/security" "$SCRIPT_DIR/security"
-        echo "  -> 已建立 security, 請記得編輯該檔案填入你的金鑰資訊"
+    # 掃描所有 security-* 模板 (使用 nullglob 避免無檔案時變成字面字串)
+    shopt -s nullglob
+    sec_templates=("$SCRIPT_DIR"/templates/security-*)
+    shopt -u nullglob
+
+    if [[ ${#sec_templates[@]} -eq 0 ]]; then
+        echo "  -> 找不到 templates/security-* 模板, 跳過"
     else
-        echo "  -> 已略過 security 設定"
+        echo "  請選擇要建立的 security 設定檔 (用於 Commit 簽章):"
+        echo "    0) 略過 (不建立)"
+        for i in "${!sec_templates[@]}"; do
+            tpl_name="$(basename "${sec_templates[$i]}")"
+            # 移除 security- 前綴讓選項顯示更簡潔 (例如顯示 gpg、ssh)
+            echo "    $((i + 1))) ${tpl_name#security-}"
+        done
+
+        while true; do
+            read -rp "  請輸入選項 [0-${#sec_templates[@]}] (預設 0): " sec_choice
+            sec_choice="${sec_choice:-0}"
+
+            if [[ "$sec_choice" == "0" ]]; then
+                echo "  -> 已略過 security 設定"
+                break
+            elif [[ "$sec_choice" =~ ^[0-9]+$ ]] && (( sec_choice >= 1 && sec_choice <= ${#sec_templates[@]} )); then
+                selected_tpl="${sec_templates[$((sec_choice - 1))]}"
+                cp "$selected_tpl" "$SCRIPT_DIR/security"
+                echo "  -> 已使用 $(basename "$selected_tpl") 建立 security, 請記得編輯該檔案填入你的金鑰資訊"
+                break
+            else
+                echo "  無效的選項, 請重新輸入。"
+            fi
+        done
     fi
 else
     echo "  -> security 已存在, 跳過"
